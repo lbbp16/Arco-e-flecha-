@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Duelo de Arqueiros</title>
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@700&family=Alegreya+Sans:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--tinta:#1d2a1f;--couro:#8a4b25;--palha:#e8c566;--pano:#f3ecd8;--sangue:#b8322a}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;touch-action:none;background:var(--tinta);color:var(--pano);font:500 16px 'Alegreya Sans',sans-serif}
+canvas{display:block;position:fixed;inset:0}
+.hud{position:fixed;display:none}
+#top{left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));justify-content:space-between;gap:20px;font-weight:800;text-shadow:0 1px 3px #000}
+#top>div{flex:1;max-width:220px}
+.vida{height:12px;background:#0007;border:2px solid var(--pano);margin-top:3px}
+.vida i{display:block;height:100%;width:100%;background:var(--sangue)}
+#mira{left:50%;top:50%;width:44px;height:44px;margin:-22px;border:2px solid var(--pano);border-radius:50%;pointer-events:none;box-shadow:0 0 3px #000,inset 0 0 3px #000;background:radial-gradient(circle,var(--sangue) 3px,#0000 4px),linear-gradient(var(--pano),var(--pano)) 50% 0/2px 10px no-repeat,linear-gradient(var(--pano),var(--pano)) 50% 100%/2px 10px no-repeat,linear-gradient(var(--pano),var(--pano)) 0 50%/10px 2px no-repeat,linear-gradient(var(--pano),var(--pano)) 100% 50%/10px 2px no-repeat}
+#forca{left:50%;top:58%;width:120px;margin-left:-60px;height:8px;background:#0007;pointer-events:none}
+#forca i{display:block;height:100%;width:0;background:var(--palha)}
+.joy{left:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;border:3px solid var(--pano);background:#0005;touch-action:none}
+.joy i{position:absolute;left:35px;top:35px;width:54px;height:54px;border-radius:50%;background:var(--couro);border:2px solid var(--pano);pointer-events:none}
+#aviso{left:0;right:0;top:22%;text-align:center;font:700 34px 'Grenze Gotisch',serif;text-shadow:0 2px 6px #000;pointer-events:none;display:block}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:20px;background:#1d2a1fe0;text-align:center;overflow:auto}
+h1{font:700 clamp(44px,13vw,76px)/.95 'Grenze Gotisch',serif;color:var(--palha)}
+button,input{font:800 18px 'Alegreya Sans',sans-serif}
+#menu button,input{width:min(300px,100%);padding:13px;border:0;border-radius:4px;background:var(--couro);color:var(--pano)}
+input{background:var(--pano);color:var(--tinta);text-align:center;text-transform:uppercase}
+#status{min-height:44px;max-width:320px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#mira,#forca{display:none!important}
+.acao{right:calc(20px + env(safe-area-inset-right,0px));width:76px;height:76px;border-radius:50%;border:3px solid var(--pano);background:#8a4b25cc;color:var(--pano);font-size:15px;touch-action:none}
+#pula{bottom:calc(112px + env(safe-area-inset-bottom,0px))}#baixa{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+</style>
+</head>
+<body>
+<div id="top" class="hud"><div>Você<div class="vida"><i id="v1"></i></div></div><div style="text-align:right"><span id="nome">Rival</span><div class="vida"><i id="v2"></i></div></div></div>
+<div id="mira" class="hud"></div><div id="forca" class="hud"><i></i></div>
+<div class="hud joy" id="joy" aria-label="Analógico para andar"><i></i></div>
+<button class="hud acao" id="pula">Pular</button><button class="hud acao" id="baixa">Agachar</button>
+<div id="aviso" class="hud"></div>
+<div id="menu">
+<h1>Duelo de Arqueiros</h1>
+<p>Arraste para mirar, segure para puxar a corda e solte para atirar.</p>
+<button id="solo">Treinar contra o robô</button>
+<button id="criar">Criar sala</button>
+<input id="cod" maxlength="5" placeholder="Código da sala" aria-label="Código da sala">
+<button id="entrar">Entrar na sala</button>
+<p id="status" role="status"></p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE,G=9.8;
+const scene=new T.Scene();scene.background=new T.Color(0x9cc7d8);scene.fog=new T.Fog(0x9cc7d8,40,110);
+const cam=new T.PerspectiveCamera(70,1,.05,200);cam.rotation.order='YXZ';scene.add(cam);
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(ren.domElement);
+function resize(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+scene.add(new T.HemisphereLight(0xffffff,0x4a5a30,.9));
+const sol=new T.DirectionalLight(0xffe2b0,.7);sol.position.set(8,15,5);scene.add(sol);
+function mesh(g,c,x,y,z,pai=scene){const m=new T.Mesh(g,new T.MeshLambertMaterial({color:c}));m.position.set(x,y,z);pai.add(m);return m}
+const box=(a,b,c)=>new T.BoxGeometry(a,b,c),cil=(a,b,h)=>new T.CylinderGeometry(a,b,h,8);
+mesh(box(200,1,200),0x6f8f45,0,-.5,0);
+for(let i=0;i<70;i++){const l=i%2?1:-1,x=l*(13+Math.random()*25),z=Math.random()*90-45;mesh(cil(.3,.4,2),0x6b4226,x,1,z);mesh(new T.ConeGeometry(1.8,4,7),0x2f5d34,x,3.8,z)}
+// fardos espelhados: iguais para os dois jogadores
+const fardos=[[-4,7],[4,-7],[5,3],[-5,-3]];
+fardos.forEach(([x,z])=>mesh(box(2.4,1.2,1),0xd9b350,x,.6,z));
+function arqueiro(cor){const g=new T.Group();
+mesh(box(.25,.8,.25),0x3b2a1c,-.18,.4,0,g);mesh(box(.25,.8,.25),0x3b2a1c,.18,.4,0,g);
+mesh(box(.75,.75,.4),cor,0,1.15,0,g);mesh(new T.SphereGeometry(.25,12,10),0xe0ac7e,0,1.75,0,g);
+mesh(new T.ConeGeometry(.3,.4,8),cor,0,2.1,0,g);
+const a=mesh(new T.TorusGeometry(.55,.035,6,16,Math.PI),0x5a3317,.45,1.25,.3,g);a.rotation.set(0,Math.PI/2,-Math.PI/2);
+scene.add(g);return g}
+const rival=arqueiro(0xb8322a);rival.position.set(0,0,-18);
+const arco=new T.Group();cam.add(arco);arco.position.set(.28,-.2,-.7);
+const curva=mesh(new T.TorusGeometry(.32,.015,6,24,Math.PI),0x5a3317,0,0,0,arco);curva.rotation.set(0,Math.PI/2,-Math.PI/2);
+curva.position.z=.1;
+function flechaObj(){const g=new T.Group();mesh(box(.035,.035,1),0x8a5a2b,0,0,0,g);
+mesh(new T.ConeGeometry(.06,.18,6),0x444a50,0,0,.55,g).rotation.x=Math.PI/2;
+mesh(box(.14,.01,.18),0xf3ecd8,0,0,-.42,g);mesh(box(.01,.14,.18),0xb8322a,0,0,-.42,g);return g}
+const naMao=flechaObj();naMao.rotation.y=Math.PI;naMao.scale.setScalar(.6);arco.add(naMao);
+let jogo=false,solo=true,conn=null,peer=null,x=0,vida=100,vidaR=100,yaw=0,pitch=0,puxa=null,recarga=0,flechas=[],mx=0,my=0,pz=18,alvoZ=-18,botT=2,botDir=1,envio=0,alvoX=0;
+const envia=m=>{if(conn&&conn.open)conn.send(m)};
+function barras(){$('v1').style.width=vida+'%';$('v2').style.width=vidaR+'%'}
+let avisoT;function aviso(t,fica){$('aviso').textContent=t;clearTimeout(avisoT);if(!fica)avisoT=setTimeout(()=>$('aviso').textContent='',1200)}
+let fimT;function comecar(){clearTimeout(fimT);vida=vidaR=100;x=alvoX=0;pz=18;alvoZ=-18;yaw=pitch=0;puxa=null;rival.position.set(0,0,-18);rival.scale.y=1;jy=vj=0;agacha=baixo=false;soltar();flechas.forEach(f=>scene.remove(f.o));flechas=[];jogo=true;botT=2.5;barras();
+$('menu').style.display='none';$('nome').textContent=solo?'Robô':'Rival';
+document.querySelectorAll('.hud').forEach(e=>e.style.display=e.id=='top'?'flex':'block');aviso('Atire!')}
+function fim(ganhou){jogo=false;puxa=null;soltar();aviso(ganhou?'Vitória!':'Você caiu',true);
+fimT=setTimeout(()=>{$('menu').style.display='flex';$('status').textContent=(ganhou?'Você venceu. ':'Você perdeu. ')+(solo?'':'Toque em "Revanche".');if(!solo&&conn)$('solo').textContent='Revanche'},1500)}
+function dano(eu,cabeca){const d=cabeca?60:28;
+if(eu){vida=Math.max(0,vida-d);envia({t:'hp',v:vida,c:cabeca});aviso(cabeca?'Levou na cabeça!':'Você foi atingido')}
+else{vidaR=Math.max(0,vidaR-d);aviso(cabeca?'Na cabeça!':'Acertou!')}
+barras();if(vida<=0)fim(false);else if(vidaR<=0)fim(true)}
+function dispara(p,v,minha){const o=flechaObj();o.position.copy(p);o.lookAt(p.clone().add(v));scene.add(o);flechas.push({o,v:v.clone(),minha,viva:true,t:0});
+if(flechas.length>30)scene.remove(flechas.shift().o)}
+function toca(p,cx,cz,h,e){const dx=p.x-cx,dz=p.z-cz,py=(p.y-h)/e;
+if(Math.hypot(dx,py-1.78,dz)<.32)return 2;
+return Math.abs(dx)<.45&&Math.abs(dz)<.35&&py>0&&py<1.55?1:0}
+function voa(f,dt){for(let i=0;i<8&&f.viva;i++){const s=dt/8,p=f.o.position;f.v.y-=G*s;p.addScaledVector(f.v,s);
+const h=f.minha?toca(p,rival.position.x,rival.position.z,rival.position.y,rival.scale.y):toca(p,x,pz,jy,agacha?.6:1);
+if(h){f.viva=false;f.o.visible=false;if(solo||!f.minha)dano(!f.minha,h==2)}
+if(p.y<.05||fardos.some(([a,b])=>Math.abs(p.x-a)<1.2&&Math.abs(p.z-b)<.5&&p.y<1.2))f.viva=false}
+f.t+=dt;if(f.t>6)f.viva=false;if(f.viva)f.o.lookAt(f.o.position.clone().add(f.v))}
+const pontos=[];for(let i=0;i<40;i++){const m=new T.Mesh(new T.SphereGeometry(.05,6,4),new T.MeshBasicMaterial({color:0x000000,fog:false}));m.visible=false;scene.add(m);pontos.push(m)}
+// pontilhado do caminho da flecha com a força atual
+function mirar(f){pontos.forEach(m=>m.visible=false);
+if(!puxa||f<.15)return;
+const d=new T.Vector3(0,0,-1).applyEuler(cam.rotation),p=cam.position.clone().addScaledVector(d,.6),v=d.multiplyScalar(15+32*f);
+let h=0,n=0;const s=1/150;
+for(let i=1;i<900;i++){v.y-=G*s;p.addScaledVector(v,s);h=toca(p,rival.position.x,rival.position.z,rival.position.y,rival.scale.y);
+if(i%6==0&&n<40){pontos[n].position.copy(p);pontos[n++].visible=true}
+if(h||p.y<.05||fardos.some(([a,b])=>Math.abs(p.x-a)<1.2&&Math.abs(p.z-b)<.5&&p.y<1.2))break}}
+const tela=ren.domElement;
+tela.onpointerdown=e=>{if(!jogo||puxa||recarga>0)return;tela.setPointerCapture(e.pointerId);puxa={id:e.pointerId,x:e.clientX,y:e.clientY,f:0}};
+tela.onpointermove=e=>{if(!puxa||e.pointerId!=puxa.id)return;
+yaw=Math.max(-.9,Math.min(.9,yaw-(e.clientX-puxa.x)*.0018));pitch=Math.max(-.4,Math.min(.7,pitch-(e.clientY-puxa.y)*.0018));puxa.x=e.clientX;puxa.y=e.clientY};
+tela.onpointerup=e=>{if(!puxa||e.pointerId!=puxa.id)return;const f=puxa.f;puxa=null;if(!jogo||f<.15)return;
+const d=new T.Vector3(0,0,-1).applyEuler(cam.rotation),p=cam.position.clone().addScaledVector(d,.6),v=d.multiplyScalar(15+32*f);
+dispara(p,v,true);recarga=.6;envia({t:'a',p:p.toArray(),v:v.toArray()})};
+tela.onpointercancel=()=>puxa=null;
+let jid=null;
+const joy=$('joy'),pino=joy.firstChild;
+function soltar(){jid=null;mx=my=0;pino.style.transform=''}
+function alavanca(e){const b=joy.getBoundingClientRect();let a=(e.clientX-b.left-b.width/2)/45,c=(e.clientY-b.top-b.height/2)/45;const l=Math.max(1,Math.hypot(a,c));a/=l;c/=l;
+mx=a;my=-c;pino.style.transform='translate('+a*45+'px,'+c*45+'px)'}
+joy.onpointerdown=e=>{jid=e.pointerId;joy.setPointerCapture(jid);alavanca(e)};
+joy.onpointermove=e=>{if(e.pointerId==jid)alavanca(e)};
+joy.onpointerup=joy.onpointercancel=soltar;
+const teclas={a:[-1,0],d:[1,0],w:[0,1],s:[0,-1],ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
+addEventListener('keydown',e=>{const k=teclas[e.key];if(k)[mx,my]=k});
+addEventListener('keyup',e=>{if(teclas[e.key])mx=my=0});
+let jy=0,vj=0,agacha=false,baixo=false;
+function pular(){if(jogo&&jy==0&&!baixo)vj=5}
+$('pula').onpointerdown=pular;
+$('baixa').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);baixo=true};
+$('baixa').onpointerup=$('baixa').onpointercancel=()=>baixo=false;
+addEventListener('keydown',e=>{if(e.code=='Space')pular();if(e.key=='c')baixo=true});
+addEventListener('keyup',e=>{if(e.key=='c')baixo=false});
+function robo(dt){const r=rival.position;r.x+=botDir*2*dt;if(Math.abs(r.x)>6||Math.random()<dt*.6)botDir=r.x>5?-1:r.x<-5?1:-botDir;
+botT-=dt;if(botT<0){botT=1.6+Math.random();const p=new T.Vector3(r.x,1.6,-17.4),t=(pz+17.4)/34,n=()=>(Math.random()-.5);
+dispara(p,new T.Vector3((x-p.x)/t+n()*2.2,(1.2-p.y+G*t*t/2)/t+n()*1.6,34),false)}}
+function liga(c){conn=c;solo=false;
+c.on('open',comecar);
+c.on('data',m=>{if(m.t=='p'){alvoX=-m.x;alvoZ=-m.z;rival.position.y=m.y||0;rival.scale.y=m.c?.6:1}
+else if(m.t=='a'&&jogo){const [a,b,d]=m.p,[u,w,k]=m.v;dispara(new T.Vector3(-a,b,-d),new T.Vector3(-u,w,-k),false)}
+else if(m.t=='hp'&&jogo){vidaR=m.v;barras();aviso(m.c?'Na cabeça!':'Acertou!');if(vidaR<=0)fim(true)}
+else if(m.t=='r')comecar()});
+c.on('close',()=>{conn=null;jogo=false;$('menu').style.display='flex';$('solo').textContent='Treinar contra o robô';$('status').textContent='O rival saiu. Crie outra sala.'})}
+function novoPeer(id){if(peer)peer.destroy();conn=null;
+if(!window.Peer){$('status').textContent='O modo online não carregou. Verifique a internet.';return null}
+peer=id?new Peer(id):new Peer();
+peer.on('error',e=>$('status').textContent=e.type=='peer-unavailable'?'Sala não encontrada. Confira o código.':'Falha na conexão ('+e.type+'). Tente de novo.');return peer}
+$('criar').onclick=()=>{const c=Math.random().toString(36).slice(2,7).toUpperCase();if(!novoPeer('arqueiros3d-'+c))return;
+$('solo').textContent='Treinar contra o robô';$('status').textContent='Conectando…';
+peer.on('open',()=>$('status').textContent='Código: '+c+(location.protocol.startsWith('http')?'. Ou envie o link: '+location.origin+location.pathname+'?sala='+c:'. Envie ao seu amigo.'));
+peer.on('connection',k=>{if(conn)k.close();else liga(k)})};
+$('entrar').onclick=()=>{const c=$('cod').value.trim().toUpperCase();if(!c){$('status').textContent='Digite o código da sala.';return}
+if(!novoPeer())return;$('status').textContent='Entrando…';peer.on('open',()=>liga(peer.connect('arqueiros3d-'+c,{reliable:true})))};
+$('solo').onclick=()=>{if(conn&&!solo){envia({t:'r'});comecar();return}if(peer)peer.destroy();solo=true;comecar()};
+const sala=new URLSearchParams(location.search).get('sala');
+if(sala){$('cod').value=sala;$('status').textContent='Convite recebido. Toque em "Entrar na sala".'}
+let antes=performance.now();
+function loop(agora){const dt=Math.min(.05,(agora-antes)/1000);antes=agora;
+if(jogo){x=Math.max(-10,Math.min(10,x+(mx*Math.cos(yaw)-my*Math.sin(yaw))*5*dt));pz=Math.max(8,Math.min(26,pz-(my*Math.cos(yaw)+mx*Math.sin(yaw))*5*dt));recarga-=dt;vj-=15*dt;jy=Math.max(0,jy+vj*dt);if(jy==0&&vj<0)vj=0;agacha=baixo&&jy==0;if(puxa)puxa.f=Math.min(1,puxa.f+dt/.9);
+if(solo)robo(dt);else{rival.position.x+=(alvoX-rival.position.x)*Math.min(1,dt*15);rival.position.z+=(alvoZ-rival.position.z)*Math.min(1,dt*15);envio+=dt;if(envio>.05){envio=0;envia({t:'p',x,z:pz,y:jy,c:agacha})}}}
+flechas.forEach(f=>{if(f.viva)voa(f,dt)});
+const f=puxa?puxa.f:0;cam.position.set(x,(agacha?1.02:1.7)+jy,pz);cam.rotation.set(pitch,yaw,0);
+arco.position.x=.28-f*.12;naMao.position.z=-.15+f*.22;naMao.visible=recarga<=0;
+$('forca').firstChild.style.width=f*100+'%';
+mirar(f);ren.render(scene,cam);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
